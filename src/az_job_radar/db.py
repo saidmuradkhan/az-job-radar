@@ -128,7 +128,15 @@ ANALYSIS_FIELDS = (
 
 
 def fill_row(row: VacancyRow, vacancy: Vacancy) -> None:
-    for name in LISTING_FIELDS:
+    fields = set(LISTING_FIELDS)
+    if row.description and not vacancy.description:
+        # Seen on a listing page only: keep what the detail page told us and the listing doesn't.
+        fields -= {name for name in ("company", "location") if not getattr(vacancy, name)}
+        if row.published_on:
+            fields.discard("published_on")
+        if vacancy.salary_min is None and vacancy.salary_max is None:
+            fields -= {"salary_min", "salary_max", "currency"}
+    for name in fields:
         setattr(row, name, getattr(vacancy, name))
 
     # Known vacancies are re-scraped without their detail page,

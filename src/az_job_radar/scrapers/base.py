@@ -61,7 +61,8 @@ def find_job_posting(soup: BeautifulSoup) -> dict:
     """Return the schema.org JobPosting that many job sites embed for search engines."""
     for script in soup.find_all("script", type="application/ld+json"):
         try:
-            data = json.loads(script.string or "")
+            # Some sites leave raw line breaks inside the description.
+            data = json.loads(script.string or "", strict=False)
         except json.JSONDecodeError:
             continue
         for item in data if isinstance(data, list) else [data]:

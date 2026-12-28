@@ -1,4 +1,4 @@
-from dataclasses import replace
+import re
 from datetime import date
 from urllib.parse import urljoin
 
@@ -9,18 +9,16 @@ from az_job_radar.models import Vacancy
 from az_job_radar.parsing import parse_currency, parse_listing_date, parse_salary
 from az_job_radar.robots import RobotsPolicy
 from az_job_radar.scrapers.base import BaseScraper, select_text
+from az_job_radar.scrapers.posting import fill_from_posting
 
 BASE_URL = "https://www.hellojob.az"
 
 
-def detail_fields(soup: BeautifulSoup) -> dict[str, str]:
-    """Read the label/value list on a vacancy page, e.g. {"Şəhər": "Bakı, Binə"}."""
-    fields = {}
-    for item in soup.select(".company__item__details li"):
-        label, value = item.find("span"), item.find("p")
-        if label and value:
-            fields[label.get_text(strip=True)] = value.get_text(" ", strip=True)
-    return fields
+def vacancy_id(url: str) -> str:
+    """The number at the end of the address, or the whole name for the few ads without one."""
+    slug = url.rstrip("/").rsplit("/", 1)[-1]
+    number = re.search(r"-(\d{6,})$", slug)
+    return number.group(1) if number else slug
 
 
 class HelloJobScraper(BaseScraper):
@@ -43,9 +41,8 @@ class HelloJobScraper(BaseScraper):
         vacancies = []
 
         for card in soup.select("a.vacancies__body[href]"):
-            button = card.select_one("[add-to-wishlist]")
             title = select_text(card, ".vacancies__title")
-            if button is None or not button["add-to-wishlist"] or not title:
+            if not title:
                 continue
 
             salary_text = select_text(card, ".vacancies__price")
@@ -55,7 +52,7 @@ class HelloJobScraper(BaseScraper):
             vacancies.append(
                 Vacancy(
                     source=self.source,
-                    external_id=button["add-to-wishlist"],
+                    external_id=vacancy_id(card["href"]),
                     title=title,
                     company=select_text(card, ".vacancies__company") or "",
                     url=urljoin(BASE_URL, card["href"]),
@@ -76,22 +73,4 @@ class HelloJobScraper(BaseScraper):
         return vacancy.url
 
     def parse_detail(self, text: str, vacancy: Vacancy) -> Vacancy:
-        soup = BeautifulSoup(text, "html.parser")
-        fields = detail_fields(soup)
-        body = soup.select_one(".company__body .company__text")
-        description = vacancy.description
-        if body is not None:
-            for promo in body.select('p:has(a[href*="whatsapp.com"], a[href*="t.me/"])'):
-                promo.decompose()
-            description = body.get_text("\n", strip=True)
-
-        city = fields.get("Şəhər", "").split(",")[0].strip()
-        company = select_text(soup, ".company__body a.vacancies__category")
-        return replace(
-            vacancy,
-            description=description,
-            company=vacancy.company or company or "",
-            location=vacancy.location or city or None,
-            published_on=vacancy.published_on
-            or parse_listing_date(fields.get("Yerləşmə tarixi"), self.today or date.today()),
-        )
+        return fill_from_posting(text, vacancy)
