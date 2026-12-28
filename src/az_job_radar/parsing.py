@@ -62,7 +62,7 @@ def parse_listing_date(text: str | None, today: date) -> date | None:
         return None
 
     lowered = text.strip().lower()
-    if lowered.startswith("bu gün"):
+    if lowered.startswith("bu gün") or re.match(r"\d+\s+(saat|dəqiqə)\s+əvvəl", lowered):
         return today
     if lowered.startswith("dünən"):
         return today - timedelta(days=1)
@@ -71,9 +71,13 @@ def parse_listing_date(text: str | None, today: date) -> date | None:
     if days_ago:
         return today - timedelta(days=int(days_ago.group(1)))
 
-    full_date = re.match(r"(\d{1,2})\s+([a-zəğıöüçş]+)\s+(\d{4})", lowered)
+    full_date = re.match(r"(\d{1,2})\s+([a-zəğıöüçş]+)(?:\s+(\d{4}))?", lowered)
     if full_date and full_date.group(2) in AZ_MONTHS:
         day, month, year = full_date.groups()
-        return date(int(year), AZ_MONTHS[month], int(day))
+        if year:
+            return date(int(year), AZ_MONTHS[month], int(day))
+        # Without a year it is the last time that day came around.
+        this_year = (AZ_MONTHS[month], int(day)) <= (today.month, today.day)
+        return date(today.year if this_year else today.year - 1, AZ_MONTHS[month], int(day))
 
     return None

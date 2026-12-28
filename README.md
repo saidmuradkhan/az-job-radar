@@ -2,7 +2,7 @@
 
 ![CI](https://github.com/saidmuradkhan/az-job-radar/actions/workflows/ci.yml/badge.svg)
 
-Async scraper and data pipeline that collects job vacancies from **10 Azerbaijani job sites**,
+Async scraper and data pipeline that collects job vacancies from **12 Azerbaijani job sites**,
 reads every ad (category, skills, languages, experience, level, work mode), merges the same ad
 posted on several sites, and lets you filter all of it through a FastAPI REST API and a dashboard.
 
@@ -54,10 +54,10 @@ whenever the app or the CLI connects.
 
 ```mermaid
 flowchart LR
-    subgraph sites["10 job sites"]
+    subgraph sites["12 job sites"]
         boss["boss.az"]
         js["jobsearch.az"]
-        more["hellojob.az, glorri, ...<br/>(8 more)"]
+        more["hellojob.az, glorri, ...<br/>(10 more)"]
     end
 
     subgraph cron["GitHub Actions, every 3 hours"]
@@ -114,7 +114,7 @@ easy to spot.
 
 ## How the data flows
 
-1. **Scrapers** (`scrapers/`) read the listing pages of all ten sites at the same time, one request
+1. **Scrapers** (`scrapers/`) read the listing pages of all twelve sites at the same time, one request
    per second per site. For ads the database has not seen yet, they also open the ad itself to get
    the full description (`BaseScraper.detail_url` / `parse_detail`).
 2. **Pipeline** (`pipeline.py`) cleans titles (`"TƏCİLİ! Backend developer"` → `"Backend developer"`),
@@ -193,19 +193,22 @@ the free plan's monthly quota.
 | Site | How | Full text from |
 |---|---|---|
 | boss.az | Next.js page data, newest 24 per top category | listing page itself |
-| jobsearch.az | JSON endpoint the site itself uses | vacancy JSON |
+| jobsearch.az | Next.js page data (newest 50), older ads from the sitemap | JobPosting JSON-LD |
 | jobs.glorri.az | Next.js page data, 5 pages | ad page |
-| hellojob.az | HTML, 5 pages | ad page |
+| hellojob.az | HTML, 5 pages | JobPosting JSON-LD |
 | smartjob.az | HTML, newest 20 | JobPosting JSON-LD |
 | ejob.az | HTML, 5 pages | ad page |
 | vakansiya.biz | HTML, 5 pages | JobPosting JSON-LD |
 | position.az | HTML, one page | ad page |
 | 1is.az | HTML, 3 pages (premium repeats skipped) | ad page |
 | ishelanlari.az | HTML, 2 pages | ad page |
+| busy.az | HTML, up to 5 pages | JobPosting JSON-LD |
+| hrin.az | HTML, newest 40 | JobPosting JSON-LD |
 
 The scraper does not try to get around a block: a site that refuses it is skipped.
 
-Checked but not used: busy.az (content only rendered in the browser), projobs.az (empty),
+Checked but not used: vakansiya.az (few new ads, no full text), work.az (12 ads per page, the rest
+loads in the browser), birjob.com (copies other sites), azjob.az (mostly spam), projobs.az (empty),
 isveren.az (under maintenance), hh API (needs a registered app).
 
 ## Roadmap
@@ -222,6 +225,7 @@ isveren.az (under maintenance), hh API (needs a registered app).
 - [x] Postgres on Neon, later replaced by a SQLite file published from GitHub Actions
 - [x] CLI: `az-job-radar scrape`
 - [x] Eight more sources (10 in total), full ad text from detail pages
+- [x] busy.az and hrin.az (12 in total)
 - [x] Ad analysis: category, skills, languages, experience, level, work mode, degree
 - [x] Filters + counts in the API and the dashboard, repeated phrases per category
 - [x] Same ad on several sites shown once (cross-site duplicate detection)

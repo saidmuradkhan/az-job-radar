@@ -46,6 +46,19 @@ def test_parse_listing_date(text, expected):
 @pytest.mark.parametrize(
     ("text", "expected"),
     [
+        ("3 saat əvvəl", TODAY),
+        ("15 dəqiqə əvvəl", TODAY),
+        ("4 oktyabr", TODAY),
+        ("28 dekabr", date(2025, 12, 28)),
+    ],
+)
+def test_parse_listing_date_without_a_full_date(text, expected):
+    assert parse_listing_date(text, TODAY) == expected
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
         ("1000 - 1200 ₼", "AZN"),
         ("1500 AZN", "AZN"),
         ("2000 $", "USD"),

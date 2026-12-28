@@ -184,3 +184,26 @@ def test_postgres_connections_time_out(monkeypatch):
     monkeypatch.setattr(db, "create_engine", lambda url, **options: calls.append(options))
     get_engine("postgresql+psycopg://user:pw@db.example/radar", migrate_schema=False)
     assert calls[0]["connect_args"]["connect_timeout"] == db.CONNECT_TIMEOUT
+
+
+def test_details_survive_a_listing_only_scrape(engine):
+    detailed = make_vacancy(
+        "1",
+        description="Django",
+        location="Bakı",
+        published_on=date(2026, 10, 1),
+        salary_min=Decimal("900"),
+        salary_max=Decimal("900"),
+    )
+    listed = make_vacancy(
+        "1", company="", published_on=date(2026, 10, 5), salary_min=None, salary_max=None
+    )
+    with Session(engine) as session:
+        upsert_vacancies(session, [detailed], MONDAY)
+        upsert_vacancies(session, [listed], MONDAY)
+        session.commit()
+
+        row = session.get(VacancyRow, detailed.uid)
+        assert (row.company, row.location) == (detailed.company, "Bakı")
+        assert row.published_on == date(2026, 10, 1)
+        assert row.salary_min == row.salary_max == 900

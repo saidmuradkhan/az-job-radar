@@ -6,9 +6,11 @@ from az_job_radar.pipeline import process
 from az_job_radar.robots import RobotsPolicy
 from az_job_radar.scrapers.base import USER_AGENT, BaseScraper, build_client
 from az_job_radar.scrapers.boss import BossScraper
+from az_job_radar.scrapers.busy import BusyScraper
 from az_job_radar.scrapers.ejob import EJobScraper
 from az_job_radar.scrapers.glorri import GlorriScraper
 from az_job_radar.scrapers.hellojob import HelloJobScraper
+from az_job_radar.scrapers.hrin import HrinScraper
 from az_job_radar.scrapers.ishelanlari import IshElanlariScraper
 from az_job_radar.scrapers.jobsearch import JobSearchScraper
 from az_job_radar.scrapers.oneis import OneIsScraper
@@ -29,6 +31,8 @@ SCRAPERS: list[type[BaseScraper]] = [
     PositionScraper,
     OneIsScraper,
     IshElanlariScraper,
+    BusyScraper,
+    HrinScraper,
 ]
 
 

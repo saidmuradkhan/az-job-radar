@@ -199,10 +199,10 @@ def test_html_to_text_and_job_posting():
     assert find_job_posting(BeautifulSoup("<p>x</p>", "html.parser")) == {}
 
 
-def test_all_ten_sites_are_collected():
+def test_every_site_is_collected():
     sources = {scraper.source for scraper in SCRAPERS}
-    assert len(sources) == 10
-    assert {"boss.az", "jobsearch.az", "hellojob.az", "jobs.glorri.az"} <= sources
+    assert len(sources) == len(SCRAPERS) == 12
+    assert {"boss.az", "jobsearch.az", "hellojob.az", "busy.az", "hrin.az"} <= sources
 
 
 class OfflineScraper(BaseScraper):
