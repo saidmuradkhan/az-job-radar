@@ -9,24 +9,35 @@ concurrency:
   group: scrape
   cancel-in-progress: false
 
+permissions:
+  contents: write # to publish the database as a release asset
+
 jobs:
   scrape:
     runs-on: ubuntu-latest
     timeout-minutes: 40
     env:
-      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
     steps:
-      - name: Skip until the database secret is set
-        if: env.DATABASE_URL == ''
-        run: echo "DATABASE_URL secret is not set yet, nothing to do."
       - uses: actions/checkout@v4
-        if: env.DATABASE_URL != ''
       - uses: actions/setup-python@v5
-        if: env.DATABASE_URL != ''
         with:
           python-version: "3.12"
           cache: pip
-      - if: env.DATABASE_URL != ''
-        run: pip install -e .
-      - if: env.DATABASE_URL != ''
-        run: az-job-radar scrape
+      - run: pip install -e .
+      # The release holds the only copy of the database. If it exists but can't be downloaded,
+      # the job stops here, so an empty database never replaces it.
+      - name: Get the last database
+        run: |
+          if gh release view data > /dev/null 2>&1; then
+            gh release download data --pattern az_job_radar.db.gz
+            gunzip az_job_radar.db.gz
+          else
+            gh release create data --latest=false --title "Vacancy data" \
+              --notes "Database behind radar.saidmuradkhan.dev, replaced every 3 hours."
+          fi
+      - run: az-job-radar scrape
+      - run: az-job-radar snapshot az_job_radar.db.gz
+      - name: Publish the database
+        run: gh release upload data az_job_radar.db.gz --clobber

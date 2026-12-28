@@ -1,13 +1,16 @@
 import asyncio
 import logging
 import os
+import sqlite3
 import time
+import zlib
 from collections import Counter, defaultdict
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime, timedelta
 from typing import Annotated
 
+import httpx
 from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse, JSONResponse
 from pydantic import BeforeValidator, NonNegativeInt
@@ -20,13 +23,21 @@ from az_job_radar.duplicates import find_duplicates
 from az_job_radar.models import Vacancy
 from az_job_radar.phrases import employer_count, phrase_counts
 from az_job_radar.search import Filters, facets, search
+from az_job_radar.snapshot import read_snapshot, snapshot_url
 from az_job_radar.stats import salary_stats, technology_stats
 
 Fetch = Callable[[], Awaitable[list[Vacancy]]]
 RECENT = timedelta(days=30)
 RETRY_AFTER_SECONDS = 60
+CACHE_SECONDS = 30 * 60
+# New ads arrive every 3 hours, so the CDN can answer most requests without starting the function,
+# and may keep showing the last page for a day while it fetches a newer one.
+CDN_CACHE = f"public, max-age=0, s-maxage={CACHE_SECONDS}, stale-while-revalidate=86400"
 
 logger = logging.getLogger(__name__)
+
+
+SNAPSHOT_ERRORS = (httpx.HTTPError, OSError, EOFError, zlib.error, sqlite3.Error, SQLAlchemyError)
 
 
 class DataUnavailable(Exception):
@@ -179,7 +190,7 @@ def filters_from_query(
 
 def create_app(
     fetch: Fetch = collect,
-    cache_ttl_seconds: float = 30 * 60,
+    cache_ttl_seconds: float = CACHE_SECONDS,
     source: str = "live",
 ) -> FastAPI:
     app = FastAPI(title="az-job-radar", version="0.2.0")
@@ -195,6 +206,15 @@ def create_app(
             status_code=503,
             headers=headers,
         )
+
+    @app.middleware("http")
+    async def cache_on_cdn(request: Request, call_next):
+        response = await call_next(request)
+        path = request.url.path
+        has_data = path == "/" or path.startswith(("/vacancies", "/stats/"))
+        if has_data and response.status_code == 200:
+            response.headers["Cache-Control"] = CDN_CACHE
+        return response
 
     @app.get("/health")
     async def health() -> dict:
@@ -260,7 +280,20 @@ def create_app(
 
 
 def create_app_from_env() -> FastAPI:
-    """Read from the database when DATABASE_URL is set, otherwise scrape live."""
+    """Read the published snapshot, else the database, else scrape live.
+
+    SNAPSHOT_URL wins over DATABASE_URL.
+    """
+    if url := snapshot_url():
+
+        async def fetch_snapshot() -> list[Vacancy]:
+            try:
+                return await asyncio.to_thread(read_snapshot, url, datetime.now(UTC) - RECENT)
+            except SNAPSHOT_ERRORS as error:
+                raise DataUnavailable("The snapshot can't be read") from error
+
+        return create_app(fetch=fetch_snapshot, source="snapshot")
+
     if not os.environ.get("DATABASE_URL"):
         return create_app()
 
@@ -275,6 +308,6 @@ def create_app_from_env() -> FastAPI:
         except SQLAlchemyError as error:
             raise DataUnavailable("The database can't be read") from error
 
-    app = create_app(fetch=fetch, cache_ttl_seconds=5 * 60, source="database")
+    app = create_app(fetch=fetch, source="database")
     app.state.engine = engine
     return app

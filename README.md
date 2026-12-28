@@ -14,7 +14,7 @@ posted on several sites, and lets you filter all of it through a FastAPI REST AP
 
 ## Tech stack
 
-Python 3.12+ · asyncio · httpx · BeautifulSoup · SQLAlchemy · Alembic · PostgreSQL (Neon) · FastAPI · pytest · Ruff · GitHub Actions · Vercel
+Python 3.12+ · asyncio · httpx · BeautifulSoup · SQLAlchemy · Alembic · SQLite / PostgreSQL · FastAPI · pytest · Ruff · GitHub Actions · Vercel
 
 ## Getting started
 
@@ -30,7 +30,7 @@ The tests never touch the internet: every scraper is tested against pages saved 
 `tests/fixtures/`. CI fails if coverage drops below 85% (it is at 98%).
 
 Run the web app (dashboard with filters at `/`, JSON at `/vacancies`, API docs at `/docs`).
-With `DATABASE_URL` set it reads from the database, otherwise it scrapes the listing pages live:
+It reads the published database (`SNAPSHOT_URL`, see Deployment):
 
 ```bash
 uvicorn index:app --reload
@@ -41,6 +41,7 @@ Scrape all sources and save the results:
 ```bash
 az-job-radar scrape              # listing pages + full text of new ads
 az-job-radar scrape --no-details # listing pages only, much faster
+az-job-radar snapshot FILE       # compress the SQLite database for the website
 az-job-radar reanalyze           # rerun the analysis on stored ads after changing the rules
 ```
 
@@ -65,7 +66,7 @@ flowchart LR
         dupes["duplicates.py<br/>same ad on several sites"]
     end
 
-    db[("Neon Postgres<br/>vacancies, scrape_runs")]
+    db[("SQLite file<br/>GitHub release asset")]
 
     subgraph vercel["Vercel (radar.saidmuradkhan.dev)"]
         api["FastAPI<br/>/vacancies, /stats/*"]
@@ -79,9 +80,9 @@ flowchart LR
     api --> jobtrack
 ```
 
-The scraper and the website never run in the same process: the cron job writes to Postgres,
-the website only reads from it (and keeps the result in memory for 5 minutes). Locally both
-use a SQLite file instead.
+The scraper and the website never run in the same process: the cron job updates a
+SQLite database and publishes it as a compressed file, the website downloads that file and keeps the
+ads in memory for 30 minutes. Vercel's CDN caches the answers for the same time.
 
 ## Live numbers
 
@@ -172,9 +173,20 @@ fewer skills are found than on the live site, where the full text of every ad is
 ## Deployment
 
 The app runs on Vercel as a single Python function (`index.py`, see `vercel.json`).
-Without `DATABASE_URL`, listing pages are scraped on demand and cached in memory for 30 minutes
-(no full descriptions, so the analysis only sees titles). With a database, the scheduled
-`az-job-radar scrape` fills it and the site reads from there.
+The scheduled workflow (`.github/workflows/scrape.yml`) downloads the last database from the
+[`data` release](https://github.com/saidmuradkhan/az-job-radar/releases/tag/data), runs
+`az-job-radar scrape`, removes ads not seen for 60 days and uploads the file again. Everything runs
+on free plans and there is no database server.
+
+The app picks its data source in this order:
+
+1. `SNAPSHOT_URL`: a published database file (`index.py` sets it by default)
+2. `DATABASE_URL`: a database, for example Postgres
+3. neither: listing pages are scraped on demand (no full descriptions, so the analysis only sees
+   titles)
+
+The site ran on Neon Postgres until December 2026, when reading every ad again and again used up
+the free plan's monthly quota.
 
 ## Sources
 
@@ -207,7 +219,7 @@ isveren.az (under maintenance), hh API (needs a registered app).
 - [x] Deduplication by `uid`
 - [x] Store with SQLAlchemy (SQLite locally, `DATABASE_URL` for Postgres), log scrape runs
 - [x] Alembic migrations
-- [x] Postgres on Neon
+- [x] Postgres on Neon, later replaced by a SQLite file published from GitHub Actions
 - [x] CLI: `az-job-radar scrape`
 - [x] Eight more sources (10 in total), full ad text from detail pages
 - [x] Ad analysis: category, skills, languages, experience, level, work mode, degree
