@@ -335,7 +335,7 @@ UNAVAILABLE_HTML = """<!doctype html>
 <body>
 <main>
   <h1>az-job-radar</h1>
-  <p>The vacancy data is temporarily unavailable because the database can't be reached.
+  <p>The vacancy data is temporarily unavailable because it can't be loaded.
   Please try again in a few minutes.</p>
   <p><a href="https://github.com/saidmuradkhan/az-job-radar">Source on GitHub</a></p>
 </main>
